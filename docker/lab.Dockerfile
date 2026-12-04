@@ -1,15 +1,57 @@
-FROM debian@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
-RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-      ca-certificates curl gcc make libc6-dev binutils iproute2 iptables nftables procps \
-      iputils-ping iperf3 time valgrind strace python3 qemu-user \
-      gcc-x86-64-linux-gnu libc6-dev-amd64-cross git \
-    && rm -rf /var/lib/apt/lists/* \
-    && update-alternatives --set iptables /usr/sbin/iptables-nft
+FROM oci.17166969.xyz/fleet/alpine@sha256:18e8d8bac0133eb0e38c6c29bf0ec278fab454b3af55de7326ef5b7afbddb793
+COPY --from=oci.17166969.xyz/owned-tools@sha256:be78618c72ffc8bba93ab4cab1ed965372d6a58050f749af1258f486513c2021 /opt/laputa /opt/laputa
+ENV PATH=$PATH:/opt/laputa/bin
+
+# The smoke test drives ip, iptables (nft backend), ping and iperf3 inside network
+# namespaces; release inspection reads the binaries with readelf.
+RUN apk add --no-cache \
+      binutils=2.45.1-r1 \
+      git=2.54.1-r0 \
+      iperf3=3.20-r0 \
+      iproute2=7.0.0-r0 \
+      iptables=1.8.13-r0 \
+      iputils-ping=20250605-r2 \
+      make=4.4.1-r4 \
+      musl-dev=1.2.6-r3 \
+      nftables=1.1.6-r1 \
+      procps-ng=4.0.6-r0 \
+      python3=3.14.10-r2 \
+      strace=6.19-r1
+
+# Rust links host build scripts and proc-macros against -lgcc_s, which only gcc's
+# package symlinks. The C compiler and linker driver is the owned clang.
+RUN apk add --no-cache libgcc=15.2.0-r5 \
+    && ln -s libgcc_s.so.1 /usr/lib/libgcc_s.so \
+    && ln -s /opt/laputa/bin/clang /usr/local/bin/cc
+
+# Both release targets build here, each through the owned clang and lld against
+# Rust's self-contained musl objects; cc serves host build scripts and debug builds.
+RUN for arch in x86_64 aarch64; do \
+        printf '#!/bin/sh\nexec /opt/laputa/bin/clang --target=%s-unknown-linux-musl -fuse-ld=lld -Wno-unused-command-line-argument "$@"\n' "$arch" \
+            > /usr/local/bin/$arch-linux-musl-clang \
+        && chmod 0755 /usr/local/bin/$arch-linux-musl-clang || exit 1; \
+    done
+ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=x86_64-linux-musl-clang \
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-musl-clang
+
+ARG RUSTUP_VERSION=1.29.1
+ARG RUSTUP_X86_64_SHA256=331228566cc931f32cd684f9bebc5956a5e5d7394c8d5de595f196a658ab98e6
+ARG RUSTUP_AARCH64_SHA256=1ddf36182ac5d1782dbeefcb9bea7f5f9412d88f4a0d5047b1564a223624e8c6
 ARG TOOLCHAIN
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
-RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none \
+RUN case "$(uname -m)" in \
+        x86_64) arch=x86_64; sum=$RUSTUP_X86_64_SHA256 ;; \
+        aarch64) arch=aarch64; sum=$RUSTUP_AARCH64_SHA256 ;; \
+        *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;; \
+    esac \
+    && init=/tmp/rustup-init \
+    && wget -q -O "$init" "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/${arch}-unknown-linux-musl/rustup-init" \
+    && echo "$sum  $init" | sha256sum -c - \
+    && chmod +x "$init" \
+    && "$init" -y --profile minimal --default-toolchain none \
+    && rm "$init" \
     && rustup toolchain install $TOOLCHAIN --profile minimal -c rust-src,llvm-tools,clippy \
+        -t x86_64-unknown-linux-musl,aarch64-unknown-linux-musl \
     && rustup default $TOOLCHAIN \
-    && rustup target add --toolchain $TOOLCHAIN x86_64-unknown-linux-gnu aarch64-unknown-linux-musl \
     && chmod -R a+rwX /opt/cargo /opt/rustup
 WORKDIR /src

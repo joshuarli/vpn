@@ -36,7 +36,7 @@ For browsers, CLI tools, containers, and individual applications, proxying is us
 
 | Area | Current state |
 | --- | --- |
-| Inherited weaknesses | Fixed; follow-up tickets in [TODO.md](../TODO.md) |
+| Inherited weaknesses | All eight fixed; follow-up VPN-12 open in [TODO.md](../TODO.md) |
 | Production dependencies | `graviola` and `libc` |
 | Encryption | HiAE |
 | Transport | UDP, point-to-point IP packets |

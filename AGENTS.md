@@ -3,8 +3,8 @@
 This repo holds `twice`, a Rust point-to-point VPN tunnel with a planned SOCKS5
 proxy mode.
 
-Build and check: `cargo build --locked --release`, `cargo xtask test`,
-`cargo xtask platform-check`.
+Build with `cargo build --locked --release`. Check with `make test`,
+`make lint`, and `cargo xtask platform-check`.
 
 Invariants:
 

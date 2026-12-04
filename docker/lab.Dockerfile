@@ -1,10 +1,11 @@
 FROM oci.17166969.xyz/fleet/alpine@sha256:18e8d8bac0133eb0e38c6c29bf0ec278fab454b3af55de7326ef5b7afbddb793
+ADD --checksum=sha256:720a05ea4b6dbac75d19bb8fd9540e5083a429f0023aeb2bb08f19f97a1eb8dd https://mirror.17166969.xyz/current/alpine/keys/stuff-078fd572.rsa.pub /etc/apk/keys/stuff-078fd572.rsa.pub
 COPY --from=oci.17166969.xyz/owned-tools@sha256:df23a1a8a44386afea9a5c5325809f2dfb4c6657021a7c8eb839a435354015cb /opt/laputa /opt/laputa
 ENV PATH=$PATH:/opt/laputa/bin
 
 # The smoke test drives ip, iptables (nft backend), ping and iperf3 inside network
 # namespaces; release inspection reads the binaries with readelf.
-RUN apk add --no-cache \
+RUN apk add --no-cache --repository=https://mirror.17166969.xyz/current/alpine/v3.24/main --repository=https://mirror.17166969.xyz/current/alpine/v3.24/community \
       binutils=2.45.1-r1 \
       iperf3=3.20-r0 \
       iproute2=7.0.0-r0 \
@@ -19,7 +20,7 @@ RUN apk add --no-cache \
 
 # Rust links host build scripts and proc-macros against -lgcc_s, which only gcc's
 # package symlinks. The C compiler and linker driver is the owned clang.
-RUN apk add --no-cache libgcc=15.2.0-r5 \
+RUN apk add --no-cache --repository=https://mirror.17166969.xyz/current/alpine/v3.24/main --repository=https://mirror.17166969.xyz/current/alpine/v3.24/community libgcc=15.2.0-r5 \
     && ln -s libgcc_s.so.1 /usr/lib/libgcc_s.so \
     && ln -s /opt/laputa/bin/clang /usr/local/bin/cc
 

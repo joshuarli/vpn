@@ -1,12 +1,11 @@
 FROM oci.17166969.xyz/fleet/alpine@sha256:18e8d8bac0133eb0e38c6c29bf0ec278fab454b3af55de7326ef5b7afbddb793
-COPY --from=oci.17166969.xyz/owned-tools@sha256:be78618c72ffc8bba93ab4cab1ed965372d6a58050f749af1258f486513c2021 /opt/laputa /opt/laputa
+COPY --from=oci.17166969.xyz/owned-tools@sha256:df23a1a8a44386afea9a5c5325809f2dfb4c6657021a7c8eb839a435354015cb /opt/laputa /opt/laputa
 ENV PATH=$PATH:/opt/laputa/bin
 
 # The smoke test drives ip, iptables (nft backend), ping and iperf3 inside network
 # namespaces; release inspection reads the binaries with readelf.
 RUN apk add --no-cache \
       binutils=2.45.1-r1 \
-      git=2.54.1-r0 \
       iperf3=3.20-r0 \
       iproute2=7.0.0-r0 \
       iptables=1.8.13-r0 \

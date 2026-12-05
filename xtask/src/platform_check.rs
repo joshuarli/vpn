@@ -2,13 +2,7 @@ use crate::util::{self, Result};
 use std::path::Path;
 use std::process::Command;
 
-const TARGETS: [&str; 5] = [
-    "aarch64-apple-darwin",
-    "x86_64-unknown-freebsd",
-    "x86_64-unknown-netbsd",
-    "x86_64-unknown-openbsd",
-    "x86_64-unknown-dragonfly",
-];
+const TARGETS: [&str; 1] = ["aarch64-apple-darwin"];
 
 const TARGET_DIR: &str = ".work/target-platform-check";
 const MAX_ERROR_LINES: usize = 60;

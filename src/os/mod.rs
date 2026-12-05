@@ -13,26 +13,10 @@ mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::{tun_create, tun_read, tun_set_mtu, tun_write};
 
-#[cfg(any(target_os = "macos", target_os = "openbsd", target_os = "freebsd", target_os = "netbsd", target_os = "dragonfly"))]
-mod bsd;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::{tun_create, tun_read, tun_set_mtu, tun_write};
-#[cfg(any(target_os = "openbsd", target_os = "freebsd", target_os = "netbsd", target_os = "dragonfly"))]
-pub use bsd::{tun_create, tun_read, tun_set_mtu, tun_write};
-#[cfg(target_os = "openbsd")]
-pub use bsd::pledge_runtime;
-
-#[cfg(not(any(
-    target_os = "linux",
-    target_os = "macos",
-    target_os = "openbsd",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "dragonfly"
-)))]
-pub use unsupported::{tun_create, tun_read, tun_set_mtu, tun_write};
 
 pub const IFNAMSIZ: usize = 16;
 pub const NI_MAXHOST: usize = 1025;
@@ -45,39 +29,6 @@ pub struct OsFailure;
 pub type Fd = c_int;
 /// Interface name as a NUL-terminated byte array, like the C `char[IFNAMSIZ]`.
 pub type IfName = [u8; IFNAMSIZ];
-
-#[cfg(not(any(
-    target_os = "linux",
-    target_os = "macos",
-    target_os = "openbsd",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "dragonfly"
-)))]
-mod unsupported {
-    use super::{Fd, IfName, OsFailure};
-
-    pub fn tun_create(_wanted: Option<&[u8]>) -> Result<(Fd, IfName), OsFailure> {
-        super::err(b"twice: TUN devices are not supported on this operating system in this build\n");
-        super::set_errno(libc::ENOSYS);
-        Err(OsFailure)
-    }
-
-    pub fn tun_set_mtu(_name: &IfName, _mtu: i32) -> i32 {
-        super::set_errno(libc::ENOSYS);
-        -1
-    }
-
-    pub fn tun_read(_fd: Fd, _buf: &mut [u8]) -> isize {
-        super::set_errno(libc::ENOSYS);
-        -1
-    }
-
-    pub fn tun_write(_fd: Fd, _data: &[u8]) -> isize {
-        super::set_errno(libc::ENOSYS);
-        -1
-    }
-}
 
 #[cfg(any(target_os = "linux", target_vendor = "apple"))]
 mod stdio {
@@ -199,22 +150,16 @@ pub fn set_errno(value: i32) {
     unsafe { *errno_location() = value };
 }
 
-#[cfg(any(target_os = "linux", target_os = "android", target_os = "dragonfly"))]
+#[cfg(target_os = "linux")]
 unsafe fn errno_location() -> *mut c_int {
     // SAFETY: no preconditions.
     unsafe { libc::__errno_location() }
 }
 
-#[cfg(any(target_vendor = "apple", target_os = "freebsd"))]
+#[cfg(target_vendor = "apple")]
 unsafe fn errno_location() -> *mut c_int {
     // SAFETY: no preconditions.
     unsafe { libc::__error() }
-}
-
-#[cfg(any(target_os = "openbsd", target_os = "netbsd"))]
-unsafe fn errno_location() -> *mut c_int {
-    // SAFETY: no preconditions.
-    unsafe { libc::__errno() }
 }
 
 pub fn strerror(errnum: i32) -> Vec<u8> {
@@ -463,12 +408,7 @@ fn join(parts: &[&[u8]]) -> Vec<u8> {
 /// Opens and binds the server socket, printing `Listening on UDP` before the bind. Returns -1
 /// with `errno` set on failure.
 pub fn udp_server_socket(address: Option<&CStr>, port: &CStr) -> Fd {
-    let family = if cfg!(any(target_os = "openbsd", target_os = "dragonfly")) && address.is_none() {
-        libc::AF_INET
-    } else {
-        libc::AF_UNSPEC
-    };
-    let (eai, res) = lookup_family(address, Some(port), libc::AI_PASSIVE, family);
+    let (eai, res) = lookup_family(address, Some(port), libc::AI_PASSIVE, libc::AF_UNSPEC);
     if eai != 0 || !is_inet(res) {
         err(&join(&[b"Unable to create the UDP server socket: [".as_slice(), &gai_strerror(eai), b"]\n"]));
         set_errno(libc::EINVAL);
@@ -726,11 +666,11 @@ fn read_from_shell_command(command: &str) -> Option<Vec<u8>> {
 }
 
 pub fn default_gateway() -> Option<Vec<u8>> {
-    read_from_shell_command(config::default_gateway_command(Os::host())?)
+    read_from_shell_command(config::default_gateway_command(Os::host()))
 }
 
 pub fn default_ext_if_name() -> Option<Vec<u8>> {
-    read_from_shell_command(config::default_ext_if_command(Os::host())?)
+    read_from_shell_command(config::default_ext_if_command(Os::host()))
 }
 
 #[cfg(test)]

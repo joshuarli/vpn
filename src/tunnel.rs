@@ -100,10 +100,6 @@ impl Firewall {
     fn apply(&mut self, set: bool, silent: bool) -> bool {
         match self.state.transition(self.plan, set, silent, &self.subs, &mut self.shell) {
             FirewallOutcome::AlreadyInState | FirewallOutcome::Done => true,
-            FirewallOutcome::Unsupported => {
-                os::err(config::UNSUPPORTED_OS_MESSAGE.as_bytes());
-                true
-            }
             FirewallOutcome::Failed { template, errno } => {
                 os::set_errno(errno);
                 os::err(&config::unable_to_run_stderr(template, &os::strerror(errno)));
@@ -166,8 +162,6 @@ fn start(run: Run) -> i32 {
     if os::tun_set_mtu(&if_name, mtu::effective_tun_mtu(tun_mtu)) != 0 {
         os::perror(c"mtu");
     }
-    #[cfg(target_os = "openbsd")]
-    os::pledge_runtime();
 
     let port = c_string(run.port.as_bytes());
     let mut firewall = Firewall {
@@ -203,8 +197,6 @@ fn start(run: Run) -> i32 {
         if !firewall.apply(true, false) {
             return cli::EXIT_SETUP_FAILED;
         }
-        #[cfg(target_os = "openbsd")]
-        os::out(&config::openbsd_pf_notice(run.remote_tun_ip.as_bytes()));
     } else {
         firewall.apply(false, true);
     }

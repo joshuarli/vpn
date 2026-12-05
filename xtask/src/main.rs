@@ -13,7 +13,7 @@ const USAGE: &str = "usage: cargo xtask <command> [args]
 commands:
   test             run the Rust test suites
   lab              real tunnels in network namespaces
-  platform-check   check non-Linux targets
+  platform-check   check the macOS target
   resume           show campaign state";
 
 fn main() -> ExitCode {

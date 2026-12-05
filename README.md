@@ -60,8 +60,8 @@ start of a new epoch and delivered once.
 
 `make test` runs the unit suite. `make lint` runs Clippy. `cargo xtask lab
 smoke` uses Docker to run a real Rust-to-Rust tunnel through network
-namespaces. `cargo xtask platform-check` compile-checks non-Linux targets. It
-does not run them. `cargo xtask resume` prints the roadmap status.
+namespaces. `cargo xtask platform-check` compile-checks the macOS target. It
+does not run it. `cargo xtask resume` prints the roadmap status.
 
 ## License
 

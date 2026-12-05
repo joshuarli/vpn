@@ -4,35 +4,11 @@ use std::fmt;
 pub enum Os {
     Linux,
     MacOs,
-    OpenBsd,
-    FreeBsd,
-    NetBsd,
-    DragonFly,
-    /// Any other system: no routing tables, no gateway discovery commands.
-    Other,
 }
 
 impl Os {
     pub const fn host() -> Os {
-        if cfg!(target_os = "linux") {
-            Os::Linux
-        } else if cfg!(target_os = "macos") {
-            Os::MacOs
-        } else if cfg!(target_os = "openbsd") {
-            Os::OpenBsd
-        } else if cfg!(target_os = "freebsd") {
-            Os::FreeBsd
-        } else if cfg!(target_os = "netbsd") {
-            Os::NetBsd
-        } else if cfg!(target_os = "dragonfly") {
-            Os::DragonFly
-        } else {
-            Os::Other
-        }
-    }
-
-    const fn is_bsd_family(self) -> bool {
-        matches!(self, Os::MacOs | Os::OpenBsd | Os::FreeBsd | Os::NetBsd | Os::DragonFly)
+        if cfg!(target_os = "linux") { Os::Linux } else { Os::MacOs }
     }
 }
 
@@ -73,15 +49,15 @@ const LINUX_SERVER_UNSET: &[&str] = &[
     "iptables -t raw -D PREROUTING ! -i $IF_NAME -d $LOCAL_TUN_IP -m addrtype ! --src-type LOCAL -j DROP",
 ];
 
-const BSD_SERVER_SET: &[&str] = &[
+const MACOS_SERVER_SET: &[&str] = &[
     "sysctl -w net.inet.ip.forwarding=1",
     "ifconfig $IF_NAME $LOCAL_TUN_IP $REMOTE_TUN_IP up",
     "ifconfig $IF_NAME inet6 $LOCAL_TUN_IP6 $REMOTE_TUN_IP6 prefixlen 128 up",
 ];
 
-const BSD_SERVER_UNSET: &[&str] = &[];
+const MACOS_SERVER_UNSET: &[&str] = &[];
 
-const BSD_CLIENT_SET_ROUTED: &[&str] = &[
+const MACOS_CLIENT_SET_ROUTED: &[&str] = &[
     "ifconfig $IF_NAME $LOCAL_TUN_IP $REMOTE_TUN_IP up",
     "ifconfig $IF_NAME inet6 $LOCAL_TUN_IP6 $REMOTE_TUN_IP6 prefixlen 128 up",
     "route add $EXT_IP $EXT_GW_IP",
@@ -91,12 +67,12 @@ const BSD_CLIENT_SET_ROUTED: &[&str] = &[
     "route add -inet6 -blackhole 8000::/1 $REMOTE_TUN_IP6",
 ];
 
-const BSD_CLIENT_SET_PLAIN: &[&str] = &[
+const MACOS_CLIENT_SET_PLAIN: &[&str] = &[
     "ifconfig $IF_NAME $LOCAL_TUN_IP $REMOTE_TUN_IP up",
     "ifconfig $IF_NAME inet6 $LOCAL_TUN_IP6 $REMOTE_TUN_IP6 prefixlen 128 up",
 ];
 
-const BSD_CLIENT_UNSET_ROUTED: &[&str] = &[
+const MACOS_CLIENT_UNSET_ROUTED: &[&str] = &[
     "route delete $EXT_IP",
     "route delete 0/1",
     "route delete 128/1",
@@ -104,7 +80,7 @@ const BSD_CLIENT_UNSET_ROUTED: &[&str] = &[
     "route delete -inet6 8000::/1",
 ];
 
-const BSD_CLIENT_UNSET_PLAIN: &[&str] = &[];
+const MACOS_CLIENT_UNSET_PLAIN: &[&str] = &[];
 
 const LINUX_CLIENT_SET_ROUTED: &[&str] = &[
     "ip link set dev $IF_NAME up",
@@ -138,53 +114,41 @@ const LINUX_CLIENT_UNSET_PLAIN: &[&str] = &[
     "iptables -t raw -D PREROUTING ! -i $IF_NAME -d $LOCAL_TUN_IP -m addrtype ! --src-type LOCAL -j DROP",
 ];
 
-/// Command templates for the OS and role; `None` where the C program has no table.
-pub fn firewall_rules_cmds(os: Os, role: Role, routes: DefaultRoutes) -> Option<Cmds> {
+/// Command templates for the OS and role.
+pub fn firewall_rules_cmds(os: Os, role: Role, routes: DefaultRoutes) -> Cmds {
     let routed = routes == DefaultRoutes::Enabled;
     match (role, os) {
-        (Role::Server, Os::Linux) => {
-            Some(Cmds { set: LINUX_SERVER_SET, unset: LINUX_SERVER_UNSET })
-        }
-        (Role::Server, os) if os.is_bsd_family() => {
-            Some(Cmds { set: BSD_SERVER_SET, unset: BSD_SERVER_UNSET })
-        }
-        (Role::Client, Os::Linux) => Some(if routed {
+        (Role::Server, Os::Linux) => Cmds { set: LINUX_SERVER_SET, unset: LINUX_SERVER_UNSET },
+        (Role::Server, Os::MacOs) => Cmds { set: MACOS_SERVER_SET, unset: MACOS_SERVER_UNSET },
+        (Role::Client, Os::Linux) if routed => {
             Cmds { set: LINUX_CLIENT_SET_ROUTED, unset: LINUX_CLIENT_UNSET_ROUTED }
-        } else {
+        }
+        (Role::Client, Os::Linux) => {
             Cmds { set: LINUX_CLIENT_SET_PLAIN, unset: LINUX_CLIENT_UNSET_PLAIN }
-        }),
-        (Role::Client, os) if os.is_bsd_family() => Some(if routed {
-            Cmds { set: BSD_CLIENT_SET_ROUTED, unset: BSD_CLIENT_UNSET_ROUTED }
-        } else {
-            Cmds { set: BSD_CLIENT_SET_PLAIN, unset: BSD_CLIENT_UNSET_PLAIN }
-        }),
-        _ => None,
+        }
+        (Role::Client, Os::MacOs) if routed => {
+            Cmds { set: MACOS_CLIENT_SET_ROUTED, unset: MACOS_CLIENT_UNSET_ROUTED }
+        }
+        (Role::Client, Os::MacOs) => {
+            Cmds { set: MACOS_CLIENT_SET_PLAIN, unset: MACOS_CLIENT_UNSET_PLAIN }
+        }
     }
 }
 
-pub const UNSUPPORTED_OS_MESSAGE: &str =
-    "Routing commands for that operating system have not been added yet.\n";
-
 /// Shell pipeline run through `popen` (so `sh -c`) whose first output line is the default
 /// gateway address.
-pub const fn default_gateway_command(os: Os) -> Option<&'static str> {
-    if os.is_bsd_family() {
-        Some("route -n get default 2>/dev/null|awk '/gateway:/{print $2;exit}'")
-    } else if matches!(os, Os::Linux) {
-        Some("ip route show default 2>/dev/null|awk '/default/{print $3}'")
-    } else {
-        None
+pub const fn default_gateway_command(os: Os) -> &'static str {
+    match os {
+        Os::MacOs => "route -n get default 2>/dev/null|awk '/gateway:/{print $2;exit}'",
+        Os::Linux => "ip route show default 2>/dev/null|awk '/default/{print $3}'",
     }
 }
 
 /// Shell pipeline whose first output line is the default external interface name.
-pub const fn default_ext_if_command(os: Os) -> Option<&'static str> {
-    if os.is_bsd_family() {
-        Some("route -n get default 2>/dev/null|awk '/interface:/{print $2;exit}'")
-    } else if matches!(os, Os::Linux) {
-        Some("ip route show default 2>/dev/null|awk '/default/{print $5}'")
-    } else {
-        None
+pub const fn default_ext_if_command(os: Os) -> &'static str {
+    match os {
+        Os::MacOs => "route -n get default 2>/dev/null|awk '/interface:/{print $2;exit}'",
+        Os::Linux => "ip route show default 2>/dev/null|awk '/default/{print $5}'",
     }
 }
 
@@ -419,8 +383,6 @@ pub enum FirewallState {
 pub enum FirewallOutcome {
     /// The state already equals the request: nothing ran.
     AlreadyInState,
-    /// No table for this OS and role: log `UNSUPPORTED_OS_MESSAGE`; the state is unchanged.
-    Unsupported,
     Done,
     /// A command could not be built or run; the remaining commands were skipped and the state is
     /// unchanged. Log `unable_to_run_stderr(template, strerror(errno))`.
@@ -452,9 +414,7 @@ impl FirewallState {
         if *self == target {
             return FirewallOutcome::AlreadyInState;
         }
-        let Some(cmds) = firewall_rules_cmds(plan.os, plan.role, plan.routes) else {
-            return FirewallOutcome::Unsupported;
-        };
+        let cmds = firewall_rules_cmds(plan.os, plan.role, plan.routes);
         let list = if apply { cmds.set } else { cmds.unset };
         for &template in list {
             let argv = match substs.render(template) {
@@ -501,22 +461,11 @@ pub fn gateway_change(
     })
 }
 
-/// Printed after a successful server setup on OpenBSD only.
-pub fn openbsd_pf_notice(remote_tun_ip: &[u8]) -> Vec<u8> {
-    [
-        b"\nAdd the following rule to /etc/pf.conf:\npass out from ".as_slice(),
-        remote_tun_ip,
-        b" nat-to egress\n\n",
-    ]
-    .concat()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const ALL_OS: [Os; 6] =
-        [Os::Linux, Os::MacOs, Os::OpenBsd, Os::FreeBsd, Os::NetBsd, Os::DragonFly];
+    const ALL_OS: [Os; 2] = [Os::Linux, Os::MacOs];
 
     fn subs() -> Substitutions {
         Substitutions::new(
@@ -540,7 +489,7 @@ mod tests {
     }
 
     fn cmds(os: Os, role: Role, routes: DefaultRoutes) -> Cmds {
-        firewall_rules_cmds(os, role, routes).unwrap()
+        firewall_rules_cmds(os, role, routes)
     }
 
     #[test]
@@ -627,62 +576,14 @@ mod tests {
     }
 
     #[test]
-    fn bsd_family_server_tables_are_identical_with_empty_teardown() {
-        for os in [Os::MacOs, Os::OpenBsd, Os::FreeBsd, Os::NetBsd, Os::DragonFly] {
-            for routes in [DefaultRoutes::Enabled, DefaultRoutes::Suppressed] {
-                let c = cmds(os, Role::Server, routes);
-                assert_eq!(
-                    rendered(c.set),
-                    [
-                        "sysctl -w net.inet.ip.forwarding=1",
-                        "ifconfig tun0 10.0.0.1 10.0.0.2 up",
-                        "ifconfig tun0 inet6 64:ff9b::10.0.0.1 64:ff9b::10.0.0.2 prefixlen 128 up",
-                    ],
-                    "{os:?}"
-                );
-                assert!(c.unset.is_empty(), "{os:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn bsd_family_client_with_default_routes() {
-        for os in [Os::MacOs, Os::OpenBsd, Os::FreeBsd, Os::NetBsd, Os::DragonFly] {
-            let c = cmds(os, Role::Client, DefaultRoutes::Enabled);
+    fn macos_server_tables_have_an_empty_teardown() {
+        let os = Os::MacOs;
+        for routes in [DefaultRoutes::Enabled, DefaultRoutes::Suppressed] {
+            let c = cmds(os, Role::Server, routes);
             assert_eq!(
                 rendered(c.set),
                 [
-                    "ifconfig tun0 10.0.0.1 10.0.0.2 up",
-                    "ifconfig tun0 inet6 64:ff9b::10.0.0.1 64:ff9b::10.0.0.2 prefixlen 128 up",
-                    "route add 203.0.113.9 192.0.2.1",
-                    "route add 0/1 10.0.0.2",
-                    "route add 128/1 10.0.0.2",
-                    "route add -inet6 -blackhole 0000::/1 64:ff9b::10.0.0.2",
-                    "route add -inet6 -blackhole 8000::/1 64:ff9b::10.0.0.2",
-                ],
-                "{os:?}"
-            );
-            assert_eq!(
-                rendered(c.unset),
-                [
-                    "route delete 203.0.113.9",
-                    "route delete 0/1",
-                    "route delete 128/1",
-                    "route delete -inet6 0000::/1",
-                    "route delete -inet6 8000::/1",
-                ],
-                "{os:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn bsd_family_client_without_default_routes_only_configures_the_interface() {
-        for os in [Os::MacOs, Os::OpenBsd, Os::FreeBsd, Os::NetBsd, Os::DragonFly] {
-            let c = cmds(os, Role::Client, DefaultRoutes::Suppressed);
-            assert_eq!(
-                rendered(c.set),
-                [
+                    "sysctl -w net.inet.ip.forwarding=1",
                     "ifconfig tun0 10.0.0.1 10.0.0.2 up",
                     "ifconfig tun0 inet6 64:ff9b::10.0.0.1 64:ff9b::10.0.0.2 prefixlen 128 up",
                 ],
@@ -693,10 +594,48 @@ mod tests {
     }
 
     #[test]
-    fn unknown_os_has_no_tables_for_either_role() {
-        for role in [Role::Client, Role::Server] {
-            assert_eq!(firewall_rules_cmds(Os::Other, role, DefaultRoutes::Enabled), None);
-        }
+    fn macos_client_with_default_routes() {
+        let os = Os::MacOs;
+        let c = cmds(os, Role::Client, DefaultRoutes::Enabled);
+        assert_eq!(
+            rendered(c.set),
+            [
+                "ifconfig tun0 10.0.0.1 10.0.0.2 up",
+                "ifconfig tun0 inet6 64:ff9b::10.0.0.1 64:ff9b::10.0.0.2 prefixlen 128 up",
+                "route add 203.0.113.9 192.0.2.1",
+                "route add 0/1 10.0.0.2",
+                "route add 128/1 10.0.0.2",
+                "route add -inet6 -blackhole 0000::/1 64:ff9b::10.0.0.2",
+                "route add -inet6 -blackhole 8000::/1 64:ff9b::10.0.0.2",
+            ],
+            "{os:?}"
+        );
+        assert_eq!(
+            rendered(c.unset),
+            [
+                "route delete 203.0.113.9",
+                "route delete 0/1",
+                "route delete 128/1",
+                "route delete -inet6 0000::/1",
+                "route delete -inet6 8000::/1",
+            ],
+            "{os:?}"
+        );
+    }
+
+    #[test]
+    fn macos_client_without_default_routes_only_configures_the_interface() {
+        let os = Os::MacOs;
+        let c = cmds(os, Role::Client, DefaultRoutes::Suppressed);
+        assert_eq!(
+            rendered(c.set),
+            [
+                "ifconfig tun0 10.0.0.1 10.0.0.2 up",
+                "ifconfig tun0 inet6 64:ff9b::10.0.0.1 64:ff9b::10.0.0.2 prefixlen 128 up",
+            ],
+            "{os:?}"
+        );
+        assert!(c.unset.is_empty(), "{os:?}");
     }
 
     #[test]
@@ -845,7 +784,7 @@ mod tests {
     fn applying_runs_every_command_in_order_and_records_the_state() {
         let mut st = FirewallState::Unknown;
         let mut r = Recorder::default();
-        let out = st.transition(plan(Os::FreeBsd, Role::Client, DefaultRoutes::Enabled), true, false, &subs(), &mut r);
+        let out = st.transition(plan(Os::MacOs, Role::Client, DefaultRoutes::Enabled), true, false, &subs(), &mut r);
         assert_eq!(out, FirewallOutcome::Done);
         assert_eq!(st, FirewallState::Applied);
         assert_eq!(r.ran.len(), 7);
@@ -917,19 +856,6 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_os_is_reported_without_changing_state() {
-        let mut st = FirewallState::Unknown;
-        let mut r = Recorder::default();
-        let out = st.transition(plan(Os::Other, Role::Server, DefaultRoutes::Enabled), true, false, &subs(), &mut r);
-        assert_eq!(out, FirewallOutcome::Unsupported);
-        assert_eq!(st, FirewallState::Unknown);
-        assert_eq!(
-            UNSUPPORTED_OS_MESSAGE,
-            "Routing commands for that operating system have not been added yet.\n"
-        );
-    }
-
-    #[test]
     fn failure_message_shows_the_unsubstituted_template() {
         assert_eq!(
             unable_to_run_stderr("route delete $EXT_IP", b"No space left on device"),
@@ -954,24 +880,20 @@ mod tests {
     fn discovery_commands_per_os() {
         assert_eq!(
             default_gateway_command(Os::Linux),
-            Some("ip route show default 2>/dev/null|awk '/default/{print $3}'")
+            "ip route show default 2>/dev/null|awk '/default/{print $3}'"
         );
         assert_eq!(
             default_ext_if_command(Os::Linux),
-            Some("ip route show default 2>/dev/null|awk '/default/{print $5}'")
+            "ip route show default 2>/dev/null|awk '/default/{print $5}'"
         );
-        for os in [Os::MacOs, Os::OpenBsd, Os::FreeBsd, Os::NetBsd, Os::DragonFly] {
-            assert_eq!(
-                default_gateway_command(os),
-                Some("route -n get default 2>/dev/null|awk '/gateway:/{print $2;exit}'")
-            );
-            assert_eq!(
-                default_ext_if_command(os),
-                Some("route -n get default 2>/dev/null|awk '/interface:/{print $2;exit}'")
-            );
-        }
-        assert_eq!(default_gateway_command(Os::Other), None);
-        assert_eq!(default_ext_if_command(Os::Other), None);
+        assert_eq!(
+            default_gateway_command(Os::MacOs),
+            "route -n get default 2>/dev/null|awk '/gateway:/{print $2;exit}'"
+        );
+        assert_eq!(
+            default_ext_if_command(Os::MacOs),
+            "route -n get default 2>/dev/null|awk '/interface:/{print $2;exit}'"
+        );
     }
 
     #[test]
@@ -990,14 +912,6 @@ mod tests {
         line.push(b'\n');
         assert_eq!(parse_command_output(&line), Ok(Some(vec![b'z'; 63])));
         assert_eq!(command_failed_stderr("ip x"), b"Command [ip x] failed]\n");
-    }
-
-    #[test]
-    fn openbsd_notice_text() {
-        assert_eq!(
-            openbsd_pf_notice(b"10.0.0.2"),
-            b"\nAdd the following rule to /etc/pf.conf:\npass out from 10.0.0.2 nat-to egress\n\n"
-        );
     }
 
     #[test]

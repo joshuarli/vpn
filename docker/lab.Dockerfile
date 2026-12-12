@@ -4,7 +4,9 @@ COPY --from=oci.17166969.xyz/owned-tools@sha256:17b15658eaa48a259182d74f7b3cef52
 ENV PATH=$PATH:/opt/laputa/bin
 
 # The smoke test drives ip, iptables (nft backend), ping and iperf3 inside network
-# namespaces; release inspection reads the binaries with readelf.
+# namespaces; release inspection reads the binaries with readelf. Alpine's iperf3 links
+# libcrypto3 for its optional authentication, the only OpenSSL library left in this image;
+# it stays until an owned iperf3 built without OpenSSL exists.
 RUN apk add --no-cache --repository=https://mirror.17166969.xyz/current/alpine/v3.24/main --repository=https://mirror.17166969.xyz/current/alpine/v3.24/community \
       binutils=2.45.1-r1 \
       iperf3=3.20-r0 \
@@ -15,7 +17,6 @@ RUN apk add --no-cache --repository=https://mirror.17166969.xyz/current/alpine/v
       musl-dev=1.2.6-r3 \
       nftables=1.1.6-r1 \
       procps-ng=4.0.6-r0 \
-      python3=3.14.10-r2 \
       strace=6.19-r1
 
 # Rust links host build scripts and proc-macros against -lgcc_s, which only gcc's

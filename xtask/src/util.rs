@@ -1,5 +1,4 @@
 use sha2::{Digest, Sha256};
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -40,17 +39,7 @@ pub fn sha256_file(path: &Path) -> Result<String> {
     let hash = (|| -> std::io::Result<_> {
         let mut file = std::fs::File::open(path)?;
         let mut hasher = Sha256::new();
-        let mut buffer = [0; 16 * 1024];
-        loop {
-            let count = match file.read(&mut buffer) {
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                result => result?,
-            };
-            if count == 0 {
-                break;
-            }
-            hasher.update(&buffer[..count]);
-        }
+        std::io::copy(&mut file, &mut hasher)?;
         Ok(hasher.finalize())
     })()
     .map_err(|error| format!("read {}: {error}", path.display()))?;

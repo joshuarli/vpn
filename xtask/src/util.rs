@@ -1,3 +1,4 @@
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -35,15 +36,14 @@ pub fn status(cmd: &mut Command) -> Result<()> {
 }
 
 pub fn sha256_file(path: &Path) -> Result<String> {
-    let out = if cfg!(target_os = "macos") {
-        capture(Command::new("shasum").args(["-a", "256"]).arg(path))?
-    } else {
-        capture(Command::new("sha256sum").arg(path))?
-    };
-    out.split_whitespace()
-        .next()
-        .map(str::to_owned)
-        .ok_or_else(|| format!("no digest for {}", path.display()))
+    let hash = (|| -> std::io::Result<_> {
+        let mut file = std::fs::File::open(path)?;
+        let mut hasher = Sha256::new();
+        std::io::copy(&mut file, &mut hasher)?;
+        Ok(hasher.finalize())
+    })()
+    .map_err(|error| format!("read {}: {error}", path.display()))?;
+    Ok(format!("{hash:x}"))
 }
 
 pub fn toolchain_channel() -> Result<String> {
@@ -62,5 +62,29 @@ pub fn no_args(command: &str, args: &[String]) -> Result<()> {
         Ok(())
     } else {
         Err(format!("{command} takes no arguments, got {args:?}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sha256_file_hashes_empty_and_multibuffer_files() {
+        let dir = std::env::temp_dir().join(format!("twice-xtask-sha256-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("bytes");
+        let missing = sha256_file(&path).unwrap_err();
+        assert!(missing.contains(&format!("read {}:", path.display())));
+
+        std::fs::write(&path, []).unwrap();
+        assert_eq!(sha256_file(&path).unwrap(),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        let mut bytes = (0u8..=255).collect::<Vec<_>>().repeat(193);
+        bytes.extend_from_slice(b"tail");
+        std::fs::write(&path, bytes).unwrap();
+        assert_eq!(sha256_file(&path).unwrap(),
+            "a94ecb91488b5c2a66d175f5ffb15cfc3da6965b52840c4bb81d8f02aeff334a");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

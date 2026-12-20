@@ -36,14 +36,9 @@ pub fn status(cmd: &mut Command) -> Result<()> {
 }
 
 pub fn sha256_file(path: &Path) -> Result<String> {
-    let hash = (|| -> std::io::Result<_> {
-        let mut file = std::fs::File::open(path)?;
-        let mut hasher = Sha256::new();
-        std::io::copy(&mut file, &mut hasher)?;
-        Ok(hasher.finalize())
-    })()
-    .map_err(|error| format!("read {}: {error}", path.display()))?;
-    Ok(format!("{hash:x}"))
+    let bytes = std::fs::read(path).map_err(|error| format!("read {}: {error}", path.display()))?;
+    let hash = Sha256::digest(&bytes);
+    Ok(hash.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 pub fn toolchain_channel() -> Result<String> {

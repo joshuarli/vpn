@@ -66,7 +66,7 @@ dependencies = [
 [[package]]
 name = "graviola"
 version = "0.4.5"
-source = "git+https://github.com/laputa-systems/graviola?branch=twice-hiae#ad177b4a64f96274a4494e4a65d6d861c3369044"
+source = "git+https://github.com/laputa-systems/graviola?branch=twice-hiae#41c815426bd2f88b0b18aa32d920cc7c7f4ab54d"
 dependencies = [
  "cfg-if",
  "getrandom",

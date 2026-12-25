@@ -3,13 +3,12 @@ ADD --checksum=sha256:720a05ea4b6dbac75d19bb8fd9540e5083a429f0023aeb2bb08f19f97a
 COPY --from=oci.17166969.xyz/owned-tools@sha256:eec462469e1c37ed397ef3aab7a8e4fbcff940729e31b948ff7efdcc89118ba2 /opt/laputa /opt/laputa
 ENV PATH=$PATH:/opt/laputa/bin
 
-# The smoke test drives ip, iptables (nft backend), ping and iperf3 inside network
+# The smoke test drives ip, iptables (nft backend), ping and iperf inside network
 # namespaces; release inspection reads the binaries with readelf. Alpine's iperf3 links
-# libcrypto3 for its optional authentication, the only OpenSSL library left in this image;
-# it stays until an owned iperf3 built without OpenSSL exists.
+# libcrypto3, and iperf 2 links no TLS library.
 RUN apk add --no-cache --repository=https://mirror.17166969.xyz/current/alpine/v3.24/main --repository=https://mirror.17166969.xyz/current/alpine/v3.24/community \
       binutils=2.45.1-r1 \
-      iperf3=3.20-r0 \
+      iperf=2.2.1-r0 \
       iproute2=7.0.0-r0 \
       iptables=1.8.13-r0 \
       iputils-ping=20250605-r2 \

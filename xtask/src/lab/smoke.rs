@@ -82,15 +82,17 @@ waitfor "client rules" 20 cli_up
 ping_ok c 192.168.192.1 192.168.192.254
 ping_ok s 192.168.192.254 192.168.192.1
 
-ip netns exec s iperf3 -s -D -I $W/iperf.pid --logfile $W/iperf.log
-IP=$(cat $W/iperf.pid)
-sleep 0.5
+ip netns exec s iperf -s > $W/iperf.log 2>&1 &
+IP=$!
+waitfor "iperf server" 5 grep -q 'Server listening' $W/iperf.log
+received() { grep -q 'bits/sec' "$1"; }
 for mode in "" "-R"; do
-  out=$(ip netns exec c iperf3 -c 192.168.192.254 -t 2 $mode 2>&1) || { echo "$out"; fail "iperf3 $mode"; }
-  echo "$out" | grep -q receiver || { echo "$out"; fail "iperf3 $mode printed no receiver line"; }
-  rate=$(echo "$out" | awk '/receiver/{print $(NF-2), $(NF-1)}')
+  ip netns exec c iperf -c 192.168.192.254 -t 2 $mode > $W/iperf-client.log 2>&1 || fail "iperf $mode"
+  receiver=$W/iperf.log; [ -z "$mode" ] || receiver=$W/iperf-client.log
+  waitfor "iperf $mode receiver report" 5 received $receiver
+  rate=$(awk '/bits\/sec/{print $(NF-1), $NF}' $receiver)
   echo "tcp ${mode:-c->s}: $rate"
-  case "$rate" in 0*) fail "iperf3 $mode moved no data";; esac
+  case "$rate" in 0*) fail "iperf $mode moved no data";; esac
 done
 kill $IP; IP=""
 

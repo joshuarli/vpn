@@ -58,7 +58,7 @@ start of a new epoch and delivered once.
 
 ## Verification
 
-`make test` runs the unit suite. `make lint` runs Clippy. `cargo xtask lab
+`make test` runs the unit suite. `make lint` runs `cargo check`. `cargo xtask lab
 smoke` uses Docker to run a real Rust-to-Rust tunnel through network
 namespaces. `cargo xtask platform-check` compile-checks the macOS target. It
 does not run it. `cargo xtask resume` prints the roadmap status.

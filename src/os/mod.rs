@@ -198,7 +198,6 @@ pub fn monotonic() -> Timespec {
     let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: `ts` is a valid out pointer.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
-    #[allow(clippy::unnecessary_cast)] // timespec field widths differ across targets
     Timespec::new(ts.tv_sec as i64, ts.tv_nsec as i64)
 }
 

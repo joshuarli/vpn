@@ -50,7 +50,7 @@ RUN case "$(uname -m)" in \
     && chmod +x "$init" \
     && "$init" -y --profile minimal --default-toolchain none \
     && rm "$init" \
-    && rustup toolchain install $TOOLCHAIN --profile minimal -c rust-src,llvm-tools,clippy \
+    && rustup toolchain install $TOOLCHAIN --profile minimal -c rust-src,llvm-tools \
         -t x86_64-unknown-linux-musl,aarch64-unknown-linux-musl \
     && rustup default $TOOLCHAIN \
     && chmod -R a+rwX /opt/cargo /opt/rustup

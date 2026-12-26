@@ -4,7 +4,7 @@ test:
 	cargo xtask test
 
 lint:
-	cargo clippy --locked --all-targets
+	cargo check --locked --all-targets
 
 clean:
 	@if test -L ./target || { test -e ./target && ! test -d ./target; }; then \

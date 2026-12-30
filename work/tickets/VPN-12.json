@@ -1,0 +1,17 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "joshuarli/vpn",
+    "id": "VPN-12"
+  },
+  "title": "Replay protection does not survive a receiver restart",
+  "priority": "P3",
+  "state": "open",
+  "problem": "Without a handshake, a receiver that restarts, or that has seen more than 64 peer epochs since a capture, accepts any captured authenticated datagram as the start of a new epoch and delivers it. Replay protection is in-memory and bounded. Where: src/reorder.rs (RetiredEpochs, first-packet baseline), src/proto.rs (Header).",
+  "recommendation": "The limit is documented in README.md. Await an owner decision between a session handshake and a persisted per-peer epoch record, as tracked in docs/roadmap.md.",
+  "scope": [
+    "src/reorder.rs",
+    "src/proto.rs"
+  ]
+}

@@ -6,7 +6,7 @@ This is the single plan for this repository: all current and future work, and th
 
 - **Goal:** maintain `twice` as a standalone Rust point-to-point VPN tunnel and add SOCKS5 proxying as a second networking mode.
 - **Running:** none.
-- **Backlog:** VPN-12 (replay across a receiver restart) awaits an owner decision between a handshake and a persisted epoch record, tracked in [TODO.md](../TODO.md). The proxy campaign below is greenlit but not started.
+- **Backlog:** VPN-12 (replay across a receiver restart) awaits an owner decision between a handshake and a persisted epoch record, tracked in [work/tickets](../work/tickets). The proxy campaign below is greenlit but not started.
 - **Next slice:** decide the encrypted proxy transport and whether Rustls may become a production dependency, then implement rootless SOCKS5 CONNECT with remote DNS.
 - **Resume:** read this Status, run `git status -sb` and `git worktree list`, then run `cargo xtask resume`.
 
@@ -36,7 +36,7 @@ For browsers, CLI tools, containers, and individual applications, proxying is us
 
 | Area | Current state |
 | --- | --- |
-| Inherited weaknesses | All eight fixed; follow-up VPN-12 open in [TODO.md](../TODO.md) |
+| Inherited weaknesses | All eight fixed; follow-up VPN-12 open in [work/tickets](../work/tickets) |
 | Production dependencies | `graviola` and `libc` |
 | Encryption | HiAE |
 | Transport | UDP, point-to-point IP packets |
@@ -128,7 +128,7 @@ Benchmark against mieru, OpenSSH dynamic forwarding, Shadowsocks Rust, and direc
 
 ### Keep the legacy boundary explicit
 
-Inherited protocol weaknesses must not constrain the new product. The proxy mode must not inherit Twice authentication semantics. Work the remaining tickets in [TODO.md](../TODO.md) on their own merits, independent of proxy work.
+Inherited protocol weaknesses must not constrain the new product. The proxy mode must not inherit Twice authentication semantics. Work the remaining tickets in [work/tickets](../work/tickets) on their own merits, independent of proxy work.
 
 ### Record what is not yet verified
 
@@ -136,4 +136,4 @@ The review behind this campaign did not audit mieru's cryptography, verify the R
 
 ## Handoff
 
-The open protocol backlog lives in [TODO.md](../TODO.md). Resume from **Status**, then work through **Sequence**.
+The open protocol backlog lives in [work/tickets](../work/tickets). Resume from **Status**, then work through **Sequence**.
